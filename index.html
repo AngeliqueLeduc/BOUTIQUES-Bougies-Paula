@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-title" content="Bougies Paula">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>Bougies Paula V8.6 — Comparaison à date et écart €</title>
+<title>Bougies Paula V8.7 — Suivi des virements</title>
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
@@ -260,6 +260,31 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min
 .proj-bar-fill{height:100%;background:var(--rose-framboise);border-radius:20px}.proj-bar-fill.old{opacity:.42}
 .proj-bar-value{text-align:right;font-size:11px;font-weight:600}.proj-delta{font-size:11px;color:var(--text2);border-top:1px solid var(--border);padding-top:9px;margin-top:10px}
 @media(min-width:800px){.proj-charts{grid-template-columns:1fr 1fr}}
+
+/* SUIVI DES VIREMENTS */
+.transfer-summary{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+.transfer-summary-card{background:var(--rose-pale2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:11px}
+.transfer-summary-val{font-size:18px;font-weight:700;color:var(--rose-framboise)}
+.transfer-summary-lbl{font-size:10px;color:var(--text3);margin-top:3px}
+.transfer-month{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:13px;margin-bottom:12px}
+.transfer-month-title{font-family:'DM Serif Display',serif;font-size:18px;margin-bottom:8px}
+.transfer-head,.transfer-row{display:grid;grid-template-columns:minmax(0,1fr) 92px 62px 112px;gap:7px;align-items:center}
+.transfer-head{font-size:9px;color:var(--text3);text-transform:uppercase;letter-spacing:.25px;padding-bottom:5px}
+.transfer-row{font-size:12px;padding:9px 0;border-top:1px solid var(--border)}
+.transfer-name{min-width:0;font-weight:500}
+.transfer-sub{font-size:10px;color:var(--text3);margin-top:2px}
+.transfer-amount{text-align:right;font-weight:700;color:var(--rose-framboise)}
+.transfer-check{text-align:center}
+.transfer-check input{width:19px;height:19px;accent-color:var(--rose-fuchsia)}
+.transfer-date input{width:100%;padding:7px 6px;font-size:11px}
+.transfer-status{display:inline-block;font-size:11px;font-weight:600;padding:4px 9px;border-radius:20px;margin:0 0 8px}
+.transfer-status.pending{background:var(--orange-bg);color:var(--orange)}
+.transfer-status.received{background:var(--green-bg);color:var(--green)}
+@media(max-width:480px){
+  .transfer-head,.transfer-row{grid-template-columns:minmax(0,1fr) 78px 54px 94px;gap:5px}
+  .transfer-date input{font-size:10px;padding:6px 4px}
+}
+
 </style>
 </head>
 <body>
@@ -267,11 +292,12 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min
 <div class="header">
   <div class="header-top">
     <div>
-      <h1>Bougies Paula <span style="font-family:DM Sans,sans-serif;font-size:10px;opacity:.75">V7</span></h1>
+      <h1>Bougies Paula <span style="font-family:DM Sans,sans-serif;font-size:10px;opacity:.75">V8.7</span></h1>
     </div>
     <div class="header-actions">
       <button class="hbtn" onclick="openProjection()">📈 Projection</button>
       <button class="hbtn" onclick="openUrssafTracking()">🧾 URSSAF</button>
+      <button class="hbtn" onclick="openTransferTracking()">💳 Virements</button>
       <button class="hbtn" id="btn-params" onclick="openParamsBoutique()">⚙️ Params</button>
       <button class="hbtn" onclick="openBoutiqueManager()">🏪 Boutiques</button>
       <button class="hbtn" onclick="exportXLSX()">↓ Excel</button>
@@ -609,6 +635,23 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min
   </div>
 </div>
 
+
+
+<!-- Modal suivi des virements -->
+<div class="modal-bg" id="transferModal">
+  <div class="modal" style="max-width:680px">
+    <div class="modal-handle"></div>
+    <h2>💳 Suivi des virements</h2>
+    <div class="urssaf-note">
+      Le montant à recevoir correspond au chiffre d’affaires de la boutique diminué de sa commission pour le mois concerné.
+      Coche « Reçu » lorsque le virement apparaît sur ton compte bancaire.
+    </div>
+    <div id="transferTrackingContent"></div>
+    <div class="modal-footer">
+      <button class="btn-save" onclick="document.getElementById('transferModal').classList.remove('open')">Fermer</button>
+    </div>
+  </div>
+</div>
 
 <!-- Modal contrôle du chiffre d'affaires -->
 <div class="modal-bg" id="caAuditModal">
@@ -2122,7 +2165,7 @@ function exportXLSX(){
 function exportDonnees(){
   const isGlobal = currentBoutique >= BOUTIQUES.length;
   if(isGlobal){
-    const allData={'__config__': BOUTIQUES, '__global_history__': loadGlobalHistory(), '__global_closed__': loadClosedGlobalMonths(), '__urssaf_tracking__': loadUrssafTracking()};
+    const allData={'__config__': BOUTIQUES, '__global_history__': loadGlobalHistory(), '__global_closed__': loadClosedGlobalMonths(), '__urssaf_tracking__': loadUrssafTracking(), '__transfer_tracking__': loadTransferTracking()};
     BOUTIQUES.forEach(b=>{ try{ const r=localStorage.getItem(b.storageKey); allData[b.id]=r?JSON.parse(r):{}; }catch(e){allData[b.id]={};} });
     const a=document.createElement('a');
     a.href=URL.createObjectURL(new Blob([JSON.stringify(allData,null,2)],{type:'application/json'}));
@@ -2149,6 +2192,7 @@ function importDonnees(event){
         BOUTIQUES.forEach(b=>{ if(data[b.id]) localStorage.setItem(b.storageKey,JSON.stringify(data[b.id])); });
         if(data['__global_history__']) saveGlobalHistory(data['__global_history__']); if(data['__global_closed__']) saveClosedGlobalMonths(data['__global_closed__']);
         if(data['__urssaf_tracking__']) saveUrssafTracking(data['__urssaf_tracking__']);
+        if(data['__transfer_tracking__']) saveTransferTracking(data['__transfer_tracking__']);
         renderBoutiqueBar(); switchBoutique(0);
         event.target.value=''; showToast('✅ Toutes les boutiques restaurées !'); return;
       }
@@ -2162,6 +2206,146 @@ function importDonnees(event){
     } catch(err){ showToast('⚠️ Erreur lecture sauvegarde'); console.error(err); }
   };
   reader.readAsText(file);
+}
+
+
+// ═══════════════════════════════════════════════════════════
+// SUIVI DES VIREMENTS À RECEVOIR
+// ═══════════════════════════════════════════════════════════
+const TRANSFER_TRACKING_KEY='bougies_paula_transfer_tracking_v1';
+
+function loadTransferTracking(){
+  try{return JSON.parse(localStorage.getItem(TRANSFER_TRACKING_KEY)||'{}');}
+  catch(e){return {};}
+}
+function saveTransferTracking(data){
+  try{localStorage.setItem(TRANSFER_TRACKING_KEY,JSON.stringify(data));}catch(e){}
+}
+function setTransferStatus(month,boutiqueId,checked){
+  const data=loadTransferTracking();
+  if(!data[month]) data[month]={};
+  if(!data[month][boutiqueId]) data[month][boutiqueId]={};
+  data[month][boutiqueId].received=!!checked;
+  if(checked && !data[month][boutiqueId].date){
+    data[month][boutiqueId].date=new Date().toISOString().slice(0,10);
+  }
+  if(!checked) data[month][boutiqueId].date='';
+  saveTransferTracking(data);
+  renderTransferTracking();
+}
+function setTransferDate(month,boutiqueId,value){
+  const data=loadTransferTracking();
+  if(!data[month]) data[month]={};
+  if(!data[month][boutiqueId]) data[month][boutiqueId]={};
+  data[month][boutiqueId].date=value||'';
+  if(value) data[month][boutiqueId].received=true;
+  saveTransferTracking(data);
+  renderTransferTracking();
+}
+function setTransferMonthAll(month,checked){
+  const data=loadTransferTracking();
+  if(!data[month]) data[month]={};
+  BOUTIQUES.forEach((b,i)=>{
+    if(!boutiqueExistsInMonth(b,month)) return;
+    const ca=getBoutiqueMonthCA(i,month);
+    if(ca<=0) return;
+    if(!data[month][b.id]) data[month][b.id]={};
+    data[month][b.id].received=!!checked;
+    if(checked && !data[month][b.id].date) data[month][b.id].date=new Date().toISOString().slice(0,10);
+    if(!checked) data[month][b.id].date='';
+  });
+  saveTransferTracking(data);
+  renderTransferTracking();
+}
+function openTransferTracking(){
+  renderTransferTracking();
+  document.getElementById('transferModal').classList.add('open');
+}
+function renderTransferTracking(){
+  const el=document.getElementById('transferTrackingContent');
+  if(!el) return;
+
+  const tracking=loadTransferTracking();
+  const byBoutique=BOUTIQUES.map((b,i)=>({b,i,months:getBoutiqueMonthlyCA(b)}));
+  const monthSet=new Set();
+
+  byBoutique.forEach(({months})=>Object.keys(months).forEach(m=>monthSet.add(m)));
+  Object.keys(tracking).forEach(m=>monthSet.add(m));
+  monthSet.add(monthKey(new Date()));
+  const months=[...monthSet].sort().reverse();
+
+  let totalPending=0,totalReceived=0;
+
+  const monthsHtml=months.map(m=>{
+    const entries=byBoutique
+      .filter(({b})=>boutiqueExistsInMonth(b,m))
+      .map(({b,i,months})=>{
+        const ca=Number(months[m]||0);
+        const state=(tracking[m]&&tracking[m][b.id])||{};
+        if(ca<=0 && !state.received && !state.date) return null;
+        const r=calcResultForBoutique(ca,m,b);
+        const expected=Math.max(0,Number(r.virementLBDA)||0);
+        if(state.received) totalReceived+=expected; else totalPending+=expected;
+        return {b,i,ca,expected,state};
+      }).filter(Boolean);
+
+    if(!entries.length) return '';
+
+    const allReceived=entries.every(x=>x.state.received);
+    const monthExpected=entries.reduce((s,x)=>s+x.expected,0);
+    const monthReceived=entries.filter(x=>x.state.received).reduce((s,x)=>s+x.expected,0);
+    const status=allReceived
+      ? '<span class="transfer-status received">🟢 Tous les virements reçus</span>'
+      : '<span class="transfer-status pending">🟠 Virements à pointer</span>';
+
+    const rows=entries.map(({b,ca,expected,state})=>`
+      <div class="transfer-row">
+        <div class="transfer-name">${b.emoji||'🏪'} ${b.nom}
+          <div class="transfer-sub">CA ${ca.toFixed(2)} € · commission ${((calcResultForBoutique(ca,m,b).tauxCommission||0)*100).toFixed(1)} %</div>
+        </div>
+        <div class="transfer-amount">${expected.toFixed(2)} €</div>
+        <div class="transfer-check">
+          <input type="checkbox" ${state.received?'checked':''} onchange="setTransferStatus('${m}','${b.id}',this.checked)" title="Virement reçu">
+        </div>
+        <div class="transfer-date">
+          <input type="date" value="${state.date||''}" onchange="setTransferDate('${m}','${b.id}',this.value)" title="Date de réception">
+        </div>
+      </div>`).join('');
+
+    return `<div class="transfer-month">
+      <div class="transfer-month-title">${fmtMonth(m)}</div>
+      ${status}
+      <div class="transfer-head">
+        <div>Boutique</div><div style="text-align:right">À recevoir</div><div style="text-align:center">Reçu</div><div>Date</div>
+      </div>
+      ${rows}
+      <div class="dash-row" style="margin-top:7px">
+        <span class="dash-lbl">Total du mois</span><span class="dash-val">${monthExpected.toFixed(2)} €</span>
+      </div>
+      <div class="dash-row">
+        <span class="dash-lbl">Déjà reçu</span><span class="dash-val ok">${monthReceived.toFixed(2)} €</span>
+      </div>
+      <div style="margin-top:10px">
+        <label style="display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-size:11px;margin:0">
+          <input type="checkbox" ${allReceived?'checked':''} onchange="setTransferMonthAll('${m}',this.checked)" style="width:17px;height:17px">
+          Tout marquer reçu pour ${fmtMonth(m)}
+        </label>
+      </div>
+    </div>`;
+  }).join('');
+
+  el.innerHTML=`
+    <div class="transfer-summary">
+      <div class="transfer-summary-card">
+        <div class="transfer-summary-val">${totalPending.toFixed(2)} €</div>
+        <div class="transfer-summary-lbl">Virements restant à recevoir</div>
+      </div>
+      <div class="transfer-summary-card">
+        <div class="transfer-summary-val">${totalReceived.toFixed(2)} €</div>
+        <div class="transfer-summary-lbl">Virements pointés reçus</div>
+      </div>
+    </div>
+    ${monthsHtml || '<div class="empty">Aucun virement à suivre pour le moment.</div>'}`;
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -2551,6 +2735,7 @@ document.getElementById('ghistModal').addEventListener('click',e=>{ if(e.target=
 document.getElementById('objectiveModal').addEventListener('click',e=>{ if(e.target===document.getElementById('objectiveModal')) document.getElementById('objectiveModal').classList.remove('open'); });
 document.getElementById('projectionModal').addEventListener('click',e=>{ if(e.target===document.getElementById('projectionModal')) document.getElementById('projectionModal').classList.remove('open'); });
 document.getElementById('urssafModal').addEventListener('click',e=>{ if(e.target===document.getElementById('urssafModal')) document.getElementById('urssafModal').classList.remove('open'); });
+document.getElementById('transferModal').addEventListener('click',e=>{ if(e.target===document.getElementById('transferModal')) document.getElementById('transferModal').classList.remove('open'); });
 
 
 // ── DÉMARRAGE ─────────────────────────────────────────────
