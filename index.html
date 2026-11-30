@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-title" content="Bougies Paula">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>Bougies Paula V8.7 — Suivi des virements</title>
+<title>Bougies Paula V8.8 — Suivi des virements</title>
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
@@ -292,7 +292,7 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min
 <div class="header">
   <div class="header-top">
     <div>
-      <h1>Bougies Paula <span style="font-family:DM Sans,sans-serif;font-size:10px;opacity:.75">V8.7</span></h1>
+      <h1>Bougies Paula <span style="font-family:DM Sans,sans-serif;font-size:10px;opacity:.75">V8.8</span></h1>
     </div>
     <div class="header-actions">
       <button class="hbtn" onclick="openProjection()">📈 Projection</button>
@@ -891,23 +891,10 @@ function computeStoreCATotals(prods, sh, mc){
   prods=prods||[]; sh=sh||[]; mc=mc||{};
   const byMonth={};
   let total=0;
-  const tracked={};
   sh.forEach(v=>{
-    const amount=Number(v.amount)||0, qty=Number(v.qty)||0;
+    const amount=Number(v.amount)||0;
     total+=amount;
-    if(!byMonth[v.month]) byMonth[v.month]=0;
-    byMonth[v.month]+=amount;
-    const k=saleIdentityKey(v.ref,v.nom);
-    tracked[k]=(tracked[k]||0)+qty;
-  });
-  const curKey=monthKey(new Date());
-  prods.forEach(p=>{
-    const missing=(Number(p.sold)||0)-(tracked[saleIdentityKey(p.ref,p.nom)]||0);
-    if(missing>0){
-      const amount=missing*(Number(p.prix)||0);
-      total+=amount;
-      byMonth[curKey]=(byMonth[curKey]||0)+amount;
-    }
+    if(v.month) byMonth[v.month]=(byMonth[v.month]||0)+amount;
   });
   Object.keys(mc).forEach(m=>{
     const amount=Number(mc[m])||0;
@@ -1048,8 +1035,8 @@ function updateGlobalStats(){
       totalQty += prods.reduce((sum,p)=>sum+(Number(p.qty)||0),0);
       const totals=computeStoreCATotals(prods,sh,mc);
       totalCA += totals.total;
-      caMois += Number(totals.byMonth[curKey]||0);
-      caPrev += Number(totals.byMonth[prevKey]||0);
+      caMois += getRecordedMonthCA(data,curKey).total;
+      caPrev += getRecordedMonthCA(data,prevKey).total;
     }catch(e){}
   });
 
@@ -1595,7 +1582,7 @@ function getEnterpriseObjective(){ return Number(localStorage.getItem(ENTERPRISE
 function openEnterpriseObjective(){ document.getElementById('objective-net').value=getEnterpriseObjective(); document.getElementById('objectiveModal').classList.add('open'); }
 function saveEnterpriseObjective(){ const v=Number(document.getElementById('objective-net').value); if(!Number.isFinite(v)||v<0){showToast('⚠️ Objectif invalide');return;} localStorage.setItem(ENTERPRISE_OBJECTIVE_KEY,String(v)); document.getElementById('objectiveModal').classList.remove('open'); renderDashboard(); showToast('🎯 Objectif enregistré'); }
 function estimateGlobalProjection(date){
-  const mk=monthKey(date),rows=BOUTIQUES.map((b,i)=>({b,i})).filter(x=>boutiqueIncludedInForecast(x.b,mk)).map(x=>projectionForBoutique(x.i,date,getBoutiqueMonthCA(x.i,mk),true));
+  const mk=monthKey(date),rows=BOUTIQUES.map((b,i)=>({b,i})).map(x=>projectionForBoutique(x.i,date,getBoutiqueMonthCA(x.i,mk),true));
   return {ca:rows.reduce((s,x)=>s+x.projectedCA,0),net:rows.reduce((s,x)=>s+x.r.net,0),rows};
 }
 function requiredGlobalCAForNet(target,mk){
@@ -1621,11 +1608,10 @@ function renderDashboard(){
   let totalPrevCA=0, totalPrevComm=0, totalPrevVirement=0, totalPrevLoyer=0, totalPrevUrssaf=0, totalPrevNet=0;
 
   const lignes=BOUTIQUES.map((b,i)=>{
-    if(!boutiqueExistsInMonth(b,curKey)) return null;
+    if(!boutiqueExistsInMonth(b,curKey) && !getBoutiqueMonthCA(i,curKey) && !getBoutiqueMonthCA(i,prevKey) && !boutiqueExistsInMonth(b,prevKey)) return null;
     try {
       const raw=localStorage.getItem(b.storageKey);
-      if(!raw) return {b,caMois:0,caPrev:0,valStock:0,qty:0,rMois:calcResultForBoutique(0,curKey,b),rPrev:calcResultForBoutique(0,prevKey,b)};
-      const data=JSON.parse(raw);
+      const data=JSON.parse(raw||'{}');
       const prods=data.stocks||[];
       const sh=data.salesHistory||[];
       const mc=data.manualCA||{};
@@ -1661,6 +1647,7 @@ function renderDashboard(){
   const progress=objective>0?Math.max(0,Math.min(100,totalNet/objective*100)):100;
   el.innerHTML=`
     <div class="enterprise-hero"><div class="enterprise-hero-title">🏢 Mon Entreprise</div><div class="enterprise-hero-sub">Tableau de bord Bougies Paula — ${fmtMonth(curKey)}</div><div class="kpi-grid"><div class="kpi"><div class="kpi-v">${totalMois.toFixed(2)} €</div><div class="kpi-l">CA actuel</div></div><div class="kpi"><div class="kpi-v">${totalNet.toFixed(2)} €</div><div class="kpi-l">Net actuel estimé</div></div><div class="kpi"><div class="kpi-v">${proj.ca.toFixed(2)} €</div><div class="kpi-l">CA projeté</div></div><div class="kpi"><div class="kpi-v">${proj.net.toFixed(2)} €</div><div class="kpi-l">Net projeté</div></div></div></div>
+    <div class="dash-card"><div class="dash-title">Contrôle du CA</div><div class="dash-row"><span class="dash-lbl">Écart entre CA global et tableau de bord</span><span class="dash-val">${(globalCAForMonth(curKey)-totalMois).toFixed(2)} €</span></div><button class="enterprise-btn" onclick="openCAAudit()">Vérifier les ventes par boutique</button></div>
     <div class="dash-card"><div class="dash-title">🎯 Objectif mensuel</div><div class="dash-row"><span class="dash-lbl">Objectif net</span><span class="dash-val">${objective.toFixed(2)} €</span></div><div class="dash-row"><span class="dash-lbl">CA total estimé nécessaire</span><span class="dash-val">${requiredCA.toFixed(2)} €</span></div><div class="dash-row"><span class="dash-lbl">CA restant à réaliser</span><span class="dash-val">${remainingCA.toFixed(2)} €</span></div><div class="dash-row"><span class="dash-lbl">Jours hors dimanches restants</span><span class="dash-val">${remainingDays}</span></div><div class="dash-row"><span class="dash-lbl">CA moyen nécessaire par jour</span><span class="dash-val ok">${dailyNeeded.toFixed(2)} €</span></div><div class="progress-bg"><div class="progress-bar" style="width:${progress}%"></div></div><div style="font-size:11px;color:var(--text3);margin:5px 0 10px">Progression estimée : ${progress.toFixed(0)}%</div><button class="enterprise-btn" onclick="openEnterpriseObjective()">Modifier mon objectif</button></div>
     <div class="dash-card"><div class="dash-title">🏆 Classement des boutiques</div>${ranking.map((l,i)=>`<div class="rank-row"><div class="rank-num">${i+1}</div><div><div style="font-weight:500">${l.b.emoji} ${l.b.nom}</div><div style="font-size:11px;color:var(--text3)">Net : ${l.rMois.net.toFixed(2)} €</div></div><div style="font-weight:600;color:var(--rose-framboise)">${l.caMois.toFixed(2)} €</div></div>`).join('')}</div>
     <div class="dash-card"><div class="dash-title">⭐ Produits les plus vendus</div>${topProducts.length?topProducts.map((p,i)=>`<div class="rank-row"><div class="rank-num">${i+1}</div><div>${p.nom}</div><div style="text-align:right;font-weight:600">${p.qty} vente${p.qty>1?'s':''}<div style="font-size:11px;color:var(--text3)">${p.ca.toFixed(2)} €</div></div></div>`).join(''):'<div class="empty" style="padding:1rem 0">Aucune vente détaillée ce mois-ci.</div>'}</div>
@@ -1875,8 +1862,8 @@ function countMarketDays(start,end,weekday){
 }
 function projectionForBoutique(idx,date,caToDate,excludeSundays){
   const b=BOUTIQUES[idx],mk=monthKey(date); normalizeBoutiqueSettings(b);
-  if(!boutiqueExistsInMonth(b,mk)){ const r=calcResultForBoutique(0,mk,b); return {mode:'inactive',elapsed:0,total:0,remaining:0,avg:0,projectedCA:0,r,note:'Boutique hors de sa période d’existence.',included:false}; }
-  if(!boutiqueIncludedInForecast(b,mk)){ const r=calcResultForBoutique(caToDate,mk,b); return {mode:'excluded',elapsed:0,total:0,remaining:0,avg:0,projectedCA:caToDate,r,note:'Boutique exclue de la projection globale.',included:false}; }
+  if(!boutiqueExistsInMonth(b,mk)){ const r=calcResultForBoutique(caToDate,mk,b); return {mode:'inactive',elapsed:0,total:0,remaining:0,avg:0,projectedCA:caToDate,r,note:'Hors période : CA enregistré conservé, sans extrapolation.',included:false}; }
+  if(!boutiqueIncludedInForecast(b,mk)){ const r=calcResultForBoutique(caToDate,mk,b); return {mode:'excluded',elapsed:0,total:0,remaining:0,avg:0,projectedCA:caToDate,r,note:'Exclue des extrapolations : CA déjà réalisé conservé.',included:false}; }
   const first=new Date(date.getFullYear(),date.getMonth(),1),last=new Date(date.getFullYear(),date.getMonth()+1,0);
   let projectedCA=caToDate,elapsed=0,total=0,remaining=0,avg=0,mode='standard',note='';
   if(b.forecastMode==='actuel'||isSiteBoutique(b)){ mode='actuel'; note='Aucune extrapolation : CA déjà réalisé uniquement.'; }
@@ -1890,7 +1877,7 @@ function projectionForBoutique(idx,date,caToDate,excludeSundays){
     const ef=open>first?open:first,el=end<last?end:last,cap=date>el?el:date;
     elapsed=cap<ef?0:countProjectionDays(ef,cap,excludeSundays); total=el<ef?0:countProjectionDays(ef,el,excludeSundays); remaining=Math.max(0,total-elapsed); avg=elapsed?caToDate/elapsed:0; projectedCA=avg*total; note='Projection limitée à la période d’existence de la boutique.';
   }
-  const factor=(b.forecastMode==='prudent'?Number(b.forecastFactor||50):100)/100; projectedCA*=factor; if(factor!==1) note+=` Coefficient appliqué : ${(factor*100).toFixed(0)} %.`;
+  const factor=(b.forecastMode==='prudent'?Number(b.forecastFactor||50):100)/100; projectedCA=Math.max(caToDate,caToDate+Math.max(0,projectedCA-caToDate)*factor); if(factor!==1) note+=` Coefficient appliqué : ${(factor*100).toFixed(0)} %.`;
   return {mode,elapsed,total,remaining,avg,projectedCA,r:calcResultForBoutique(projectedCA,mk,b),note,included:true};
 }
 function openProjection(){
@@ -1911,7 +1898,7 @@ function refreshProjectionCA(){
 
 
 function globalCAForMonth(mk){
-  return BOUTIQUES.reduce((s,b,i)=>boutiqueExistsInMonth(b,mk)?s+getBoutiqueMonthCA(i,mk):s,0);
+  return BOUTIQUES.reduce((s,b,i)=>s+getBoutiqueMonthCA(i,mk),0);
 }
 
 function globalCAUntilDate(targetDate){
@@ -1920,7 +1907,6 @@ function globalCAUntilDate(targetDate){
   let total=0;
 
   BOUTIQUES.forEach((b,i)=>{
-    if(!boutiqueExistsInMonth(b,mk)) return;
     try{
       const raw=localStorage.getItem(b.storageKey);
       if(!raw) return;
