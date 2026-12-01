@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-title" content="Bougies Paula">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>Bougies Paula V8.13 — Suivi des virements</title>
+<title>Bougies Paula V8.14 — Suivi des virements</title>
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
@@ -292,7 +292,7 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min
 <div class="header">
   <div class="header-top">
     <div>
-      <h1>Bougies Paula <span style="font-family:DM Sans,sans-serif;font-size:10px;opacity:.75">V8.13</span></h1>
+      <h1>Bougies Paula <span style="font-family:DM Sans,sans-serif;font-size:10px;opacity:.75">V8.14</span></h1>
     </div>
     <div class="header-actions">
       <button class="hbtn" onclick="openProjection()">📈 Projection</button>
@@ -1650,11 +1650,7 @@ function renderDashboard(){
   const progress=objective>0?Math.max(0,Math.min(100,totalNet/objective*100)):100;
   el.innerHTML=`
     <div class="enterprise-hero"><div class="enterprise-hero-title">🏢 Mon Entreprise</div><div class="enterprise-hero-sub">Tableau de bord Bougies Paula — ${fmtMonth(curKey)}</div><div class="kpi-grid"><div class="kpi"><div class="kpi-v">${totalMois.toFixed(2)} €</div><div class="kpi-l">CA actuel</div></div><div class="kpi"><div class="kpi-v">${totalNet.toFixed(2)} €</div><div class="kpi-l">Net actuel estimé</div></div><div class="kpi"><div class="kpi-v">${proj.ca.toFixed(2)} €</div><div class="kpi-l">CA projeté</div></div><div class="kpi"><div class="kpi-v">${proj.net.toFixed(2)} €</div><div class="kpi-l">Net projeté</div></div></div></div>
-    <div class="dash-card" style="border:2px solid var(--amber)"><div class="dash-title">💶 Net global cumulé</div>
-      <div class="dash-row"><span class="dash-lbl">Depuis le début de l’activité</span><span class="dash-val" style="font-size:21px;font-weight:700;color:${netGlobal>=0?'var(--green)':'var(--red)'}">${netGlobal.toFixed(2)} €</span></div>
-      <div class="dash-row"><span class="dash-lbl">Net cumulé ${curKey.slice(0,4)}</span><span class="dash-val" style="color:${netAnnuel>=0?'var(--green)':'var(--red)'}">${netAnnuel.toFixed(2)} €</span></div>
-      <div style="font-size:11px;color:var(--text3);margin-top:7px">Toutes boutiques et tous mois enregistrés, selon l’historique global. CA moins commissions, loyers et URSSAF, hors autres frais et coût des matières.</div>
-    </div>
+    ${renderGlobalHistSection(curKey)}
     <div class="dash-card"><div class="dash-title">Contrôle du CA</div><div class="dash-row"><span class="dash-lbl">Écart entre CA global et tableau de bord</span><span class="dash-val">${(globalCAForMonth(curKey)-totalMois).toFixed(2)} €</span></div><button class="enterprise-btn" onclick="openCAAudit()">Vérifier les ventes par boutique</button></div>
     <div class="dash-card"><div class="dash-title">🎯 Objectif mensuel</div><div class="dash-row"><span class="dash-lbl">Objectif net</span><span class="dash-val">${objective.toFixed(2)} €</span></div><div class="dash-row"><span class="dash-lbl">CA total estimé nécessaire</span><span class="dash-val">${requiredCA.toFixed(2)} €</span></div><div class="dash-row"><span class="dash-lbl">CA restant à réaliser</span><span class="dash-val">${remainingCA.toFixed(2)} €</span></div><div class="dash-row"><span class="dash-lbl">Jours hors dimanches restants</span><span class="dash-val">${remainingDays}</span></div><div class="dash-row"><span class="dash-lbl">CA moyen nécessaire par jour</span><span class="dash-val ok">${dailyNeeded.toFixed(2)} €</span></div><div class="progress-bg"><div class="progress-bar" style="width:${progress}%"></div></div><div style="font-size:11px;color:var(--text3);margin:5px 0 10px">Progression estimée : ${progress.toFixed(0)}%</div><button class="enterprise-btn" onclick="openEnterpriseObjective()">Modifier mon objectif</button></div>
     <div class="dash-card"><div class="dash-title">🏆 Classement des boutiques</div>${ranking.map((l,i)=>`<div class="rank-row"><div class="rank-num">${i+1}</div><div><div style="font-weight:500">${l.b.emoji} ${l.b.nom}</div><div style="font-size:11px;color:var(--text3)">Net : ${l.rMois.net.toFixed(2)} €</div></div><div style="font-weight:600;color:var(--rose-framboise)">${l.caMois.toFixed(2)} €</div></div>`).join('')}</div>
@@ -1705,7 +1701,7 @@ function renderDashboard(){
       </div>
     </div>`;
     }).join('')}
-    ${renderGlobalHistSection(curKey)}`;
+    `;
 }
 
 function getGlobalHistoryEntries(curKey){
