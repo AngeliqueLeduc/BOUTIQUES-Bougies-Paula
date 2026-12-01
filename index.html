@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-title" content="Bougies Paula">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>Bougies Paula V8.10 — Suivi des virements</title>
+<title>Bougies Paula V8.13 — Suivi des virements</title>
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
@@ -292,7 +292,7 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min
 <div class="header">
   <div class="header-top">
     <div>
-      <h1>Bougies Paula <span style="font-family:DM Sans,sans-serif;font-size:10px;opacity:.75">V8.10</span></h1>
+      <h1>Bougies Paula <span style="font-family:DM Sans,sans-serif;font-size:10px;opacity:.75">V8.13</span></h1>
     </div>
     <div class="header-actions">
       <button class="hbtn" onclick="openProjection()">📈 Projection</button>
@@ -1661,7 +1661,6 @@ function renderDashboard(){
     <div class="dash-card"><div class="dash-title">⭐ Produits les plus vendus</div>${topProducts.length?topProducts.map((p,i)=>`<div class="rank-row"><div class="rank-num">${i+1}</div><div>${p.nom}</div><div style="text-align:right;font-weight:600">${p.qty} vente${p.qty>1?'s':''}<div style="font-size:11px;color:var(--text3)">${p.ca.toFixed(2)} €</div></div></div>`).join(''):'<div class="empty" style="padding:1rem 0">Aucune vente détaillée ce mois-ci.</div>'}</div>
     <div class="dash-card" style="border:2px solid var(--amber);background:var(--amber-pale);margin-bottom:14px">
       <div class="dash-title">📊 Vue globale — ${fmtMonth(curKey)}</div>
-      <div class="dash-row"><span class="dash-lbl">Taux par boutique</span><span class="dash-val">${BOUTIQUES.filter(b=>boutiqueExistsInMonth(b,curKey)).map(b=>{const t=getBoutiqueMonthlyTerms(b,curKey);return `${b.nom.split('—')[0].trim()} ${(t.tauxCommission*100).toFixed(1)}%`;}).join(' · ')}</span></div>
       <div class="dash-row"><span class="dash-lbl">CA total ce mois</span><span class="dash-val ok">${totalMois.toFixed(2)} €</span></div>
       <div class="dash-row"><span class="dash-lbl">− Commissions (total)</span><span class="dash-val" style="color:var(--red)">− ${totalComm.toFixed(2)} €</span></div>
       <div class="dash-row" style="background:rgba(194,24,91,0.07)"><span class="dash-lbl" style="font-weight:500">💳 Virements attendus</span><span class="dash-val" style="color:var(--amber-dark);font-weight:600">${totalVirement.toFixed(2)} €</span></div>
@@ -1756,6 +1755,24 @@ function renderGlobalHistSection(curKey){
 
   const rows=Object.keys(byYear).sort().reverse().map(y=>{
     const tot=byYear[y];
+    // Lissage au prorata des jours calendaires de chaque mois, sans compter le jour en cours.
+    const validDate=k=>typeof k==='string' && /^\d{4}-(0[1-9]|1[0-2])-([0-2]\d|3[01])$/.test(k) && !isNaN(Date.parse(k+'T00:00:00Z')) && new Date(k+'T00:00:00Z').toISOString().slice(0,10)===k;
+    const openings=BOUTIQUES.map(b=>b.ouverture).filter(validDate).sort();
+    const historical=keys.filter(k=>entries[k] && ['ca','comm','loyer','urssaf','net'].some(f=>Number.isFinite(Number(entries[k][f])) && Number(entries[k][f])!==0)).sort()[0];
+    // Une activité financière antérieure à la première ouverture connue est prise en compte.
+    const first=historical && (!openings.length || historical<openings[0].slice(0,7)) ? historical+'-01' : openings[0];
+    const start=first?Math.max(Date.parse(first+'T00:00:00Z'),Date.UTC(Number(y),0,1)):NaN;
+    const end=Math.min(Date.UTC(now.getFullYear(),now.getMonth(),now.getDate()),Date.UTC(Number(y)+1,0,1));
+    let nbMois=0;
+    if(Number.isFinite(start) && end>start){
+      for(let d=start;d<end;){
+        const dt=new Date(d), monthStart=Date.UTC(dt.getUTCFullYear(),dt.getUTCMonth(),1), next=Date.UTC(dt.getUTCFullYear(),dt.getUTCMonth()+1,1);
+        const stop=Math.min(end,next);
+        nbMois+=(stop-d)/(next-monthStart);
+        d=stop;
+      }
+    }
+
     const mRows=tot.months.map(k=>{
       const e=entries[k],isClosed=!!closed[k];
       const nc=e.net>=0?'var(--green)':'var(--red)';
@@ -1785,11 +1802,17 @@ function renderGlobalHistSection(curKey){
         </div>
       </div>`;
     }).join('');
-    const ync=tot.net>=0?'var(--green)':'var(--red)';
+    const ync=tot.net>=0?'ok':'';
     return `<div style="margin-bottom:12px">
-      <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0 4px;border-bottom:2px solid var(--amber)">
-        <span style="font-family:'DM Serif Display',serif;font-size:15px;color:var(--text)">📅 ${y}</span>
-        <span style="font-size:13px;color:var(--text3)">CA ${tot.ca.toFixed(2)} € → <span style="font-weight:700;color:${ync}">${tot.net.toFixed(2)} € net</span></span>
+      <div class="dash-card" style="border:2px solid var(--amber);background:var(--amber-pale);margin-bottom:14px">
+        <div class="dash-title">📊 Vue globale annuelle — ${y}</div>
+        <div class="dash-row"><span class="dash-lbl">CA total de l’année</span><span class="dash-val ok">${tot.ca.toFixed(2)} €</span></div>
+        <div class="dash-row"><span class="dash-lbl">− Commissions (total)</span><span class="dash-val" style="color:var(--red)">− ${tot.comm.toFixed(2)} €</span></div>
+        <div class="dash-row" style="background:rgba(194,24,91,0.07)"><span class="dash-lbl" style="font-weight:500">💳 Virements attendus (cumul)</span><span class="dash-val" style="color:var(--amber-dark);font-weight:600">${tot.virement.toFixed(2)} €</span></div>
+        <div class="dash-row"><span class="dash-lbl">− Loyers (total)</span><span class="dash-val" style="color:var(--red)">− ${tot.loyer.toFixed(2)} €</span></div>
+        <div class="dash-row"><span class="dash-lbl">− URSSAF 12,3% (total)</span><span class="dash-val" style="color:var(--orange)">− ${tot.urssaf.toFixed(2)} €</span></div>
+        <div class="dash-row" style="border-top:1.5px solid var(--amber);margin-top:4px;padding-top:8px"><span class="dash-lbl" style="font-weight:600">💶 Reste net annuel</span><span class="dash-val ${ync}" style="font-size:17px;font-weight:700">${tot.net.toFixed(2)} €</span></div>
+        <div class="dash-row"><span class="dash-lbl">Net moyen mensuel (lissage annuel${nbMois?' · '+nbMois.toFixed(2).replace('.',',')+' mois écoulés':''})</span><span class="dash-val ${ync}" style="font-weight:600">${nbMois?(tot.net/nbMois).toFixed(2)+' € / mois':'—'}</span></div>
       </div>${mRows}</div>`;
   }).join('');
 
