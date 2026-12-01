@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-title" content="Bougies Paula">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>Bougies Paula V8.14 — Suivi des virements</title>
+<title>Bougies Paula V8.15 — Suivi des virements</title>
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
@@ -292,7 +292,7 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min
 <div class="header">
   <div class="header-top">
     <div>
-      <h1>Bougies Paula <span style="font-family:DM Sans,sans-serif;font-size:10px;opacity:.75">V8.14</span></h1>
+      <h1>Bougies Paula <span style="font-family:DM Sans,sans-serif;font-size:10px;opacity:.75">V8.15</span></h1>
     </div>
     <div class="header-actions">
       <button class="hbtn" onclick="openProjection()">📈 Projection</button>
@@ -1592,6 +1592,12 @@ function requiredGlobalCAForNet(target,mk){
   for(let i=0;i<60;i++){const mid=(lo+hi)/2;if(globalNet(mid)<target)lo=mid;else hi=mid;} return hi;
 }
 
+let showClosedEnterpriseBoutiques=false;
+function enterpriseBoutiqueClosed(b,date){
+  const end=b.dateFin?projectionDateToLocal(b.dateFin):null;
+  const today=new Date(date.getFullYear(),date.getMonth(),date.getDate());
+  return b.active===false || !!(end && end<today);
+}
 function renderDashboard(){
   const el=document.getElementById('dashboardContent');
   const now=new Date();
@@ -1608,7 +1614,7 @@ function renderDashboard(){
   let totalPrevCA=0, totalPrevComm=0, totalPrevVirement=0, totalPrevLoyer=0, totalPrevUrssaf=0, totalPrevNet=0;
 
   const lignes=BOUTIQUES.map((b,i)=>{
-    if(!boutiqueExistsInMonth(b,curKey) && !getBoutiqueMonthCA(i,curKey) && !getBoutiqueMonthCA(i,prevKey) && !boutiqueExistsInMonth(b,prevKey)) return null;
+    // Toutes les boutiques restent disponibles pour les calculs et la consultation.
     try {
       const raw=localStorage.getItem(b.storageKey);
       const data=JSON.parse(raw||'{}');
@@ -1623,9 +1629,11 @@ function renderDashboard(){
       const qty=prods.reduce((s,p)=>s+p.qty,0);
       const rMois=calcResultForBoutique(caMois,curKey,b);
       const rPrev=calcResultForBoutique(caPrev,prevKey,b);
+      if(boutiqueExistsInMonth(b,curKey)||caMois||caPrev||boutiqueExistsInMonth(b,prevKey)){
       totalMois+=caMois; totalStock+=valStock; totalQty+=qty;
       totalComm+=rMois.commission; totalVirement+=rMois.virementLBDA; totalLoyer+=rMois.loyer; totalUrssaf+=rMois.urssaf; totalNet+=rMois.net;
       totalPrevCA+=caPrev; totalPrevComm+=rPrev.commission; totalPrevVirement+=rPrev.virementLBDA; totalPrevLoyer+=rPrev.loyer; totalPrevUrssaf+=rPrev.urssaf; totalPrevNet+=rPrev.net;
+      }
       return {b,caMois,caPrev,valStock,qty,rMois,rPrev};
     } catch(e){ return {b,caMois:0,caPrev:0,valStock:0,qty:0,rMois:calcResultForBoutique(0,curKey,b),rPrev:calcResultForBoutique(0,prevKey,b)}; }
   }).filter(Boolean);
@@ -1643,7 +1651,8 @@ function renderDashboard(){
   const lastDay=new Date(now.getFullYear(),now.getMonth()+1,0);
   const remainingDays=Math.max(0,countProjectionDays(new Date(now.getFullYear(),now.getMonth(),now.getDate()+1),lastDay,true));
   const dailyNeeded=remainingDays?remainingCA/remainingDays:remainingCA;
-  const ranking=[...lignes].sort((a,b)=>b.caMois-a.caMois);
+  const displayLines=lignes.filter(l=>showClosedEnterpriseBoutiques || (!enterpriseBoutiqueClosed(l.b,now) && (boutiqueExistsInMonth(l.b,curKey)||l.caMois||l.caPrev||boutiqueExistsInMonth(l.b,prevKey))));
+  const ranking=[...displayLines].sort((a,b)=>b.caMois-a.caMois);
   const allProducts={};
   BOUTIQUES.forEach((b,i)=>{if(!boutiqueExistsInMonth(b,curKey))return;try{const d=JSON.parse(localStorage.getItem(b.storageKey)||'{}');(d.salesHistory||[]).filter(x=>x.month===curKey).forEach(x=>{const k=productStatsKey(x.ref,x.nom,(Number(x.amount)||0)/(Number(x.qty)||1));if(!allProducts[k])allProducts[k]={nom:x.nom||x.ref||'Article',qty:0,ca:0};allProducts[k].qty+=Number(x.qty)||0;allProducts[k].ca+=Number(x.amount)||0;});}catch(e){}});
   const topProducts=Object.values(allProducts).sort((a,b)=>b.qty-a.qty||b.ca-a.ca).slice(0,5);
@@ -1653,7 +1662,7 @@ function renderDashboard(){
     ${renderGlobalHistSection(curKey)}
     <div class="dash-card"><div class="dash-title">Contrôle du CA</div><div class="dash-row"><span class="dash-lbl">Écart entre CA global et tableau de bord</span><span class="dash-val">${(globalCAForMonth(curKey)-totalMois).toFixed(2)} €</span></div><button class="enterprise-btn" onclick="openCAAudit()">Vérifier les ventes par boutique</button></div>
     <div class="dash-card"><div class="dash-title">🎯 Objectif mensuel</div><div class="dash-row"><span class="dash-lbl">Objectif net</span><span class="dash-val">${objective.toFixed(2)} €</span></div><div class="dash-row"><span class="dash-lbl">CA total estimé nécessaire</span><span class="dash-val">${requiredCA.toFixed(2)} €</span></div><div class="dash-row"><span class="dash-lbl">CA restant à réaliser</span><span class="dash-val">${remainingCA.toFixed(2)} €</span></div><div class="dash-row"><span class="dash-lbl">Jours hors dimanches restants</span><span class="dash-val">${remainingDays}</span></div><div class="dash-row"><span class="dash-lbl">CA moyen nécessaire par jour</span><span class="dash-val ok">${dailyNeeded.toFixed(2)} €</span></div><div class="progress-bg"><div class="progress-bar" style="width:${progress}%"></div></div><div style="font-size:11px;color:var(--text3);margin:5px 0 10px">Progression estimée : ${progress.toFixed(0)}%</div><button class="enterprise-btn" onclick="openEnterpriseObjective()">Modifier mon objectif</button></div>
-    <div class="dash-card"><div class="dash-title">🏆 Classement des boutiques</div>${ranking.map((l,i)=>`<div class="rank-row"><div class="rank-num">${i+1}</div><div><div style="font-weight:500">${l.b.emoji} ${l.b.nom}</div><div style="font-size:11px;color:var(--text3)">Net : ${l.rMois.net.toFixed(2)} €</div></div><div style="font-weight:600;color:var(--rose-framboise)">${l.caMois.toFixed(2)} €</div></div>`).join('')}</div>
+    <div class="dash-card"><div class="dash-title">🏆 Classement des boutiques</div><label style="display:flex;align-items:center;gap:8px;font-size:12px;margin:8px 0 12px"><input type="checkbox" ${showClosedEnterpriseBoutiques?'checked':''} onchange="showClosedEnterpriseBoutiques=this.checked;renderDashboard()"> Afficher les boutiques fermées ou archivées</label>${ranking.map((l,i)=>`<div class="rank-row"><div class="rank-num">${i+1}</div><div><div style="font-weight:500">${l.b.emoji} ${l.b.nom}</div><div style="font-size:11px;color:var(--text3)">Net : ${l.rMois.net.toFixed(2)} €</div></div><div style="font-weight:600;color:var(--rose-framboise)">${l.caMois.toFixed(2)} €</div></div>`).join('')}</div>
     <div class="dash-card"><div class="dash-title">⭐ Produits les plus vendus</div>${topProducts.length?topProducts.map((p,i)=>`<div class="rank-row"><div class="rank-num">${i+1}</div><div>${p.nom}</div><div style="text-align:right;font-weight:600">${p.qty} vente${p.qty>1?'s':''}<div style="font-size:11px;color:var(--text3)">${p.ca.toFixed(2)} €</div></div></div>`).join(''):'<div class="empty" style="padding:1rem 0">Aucune vente détaillée ce mois-ci.</div>'}</div>
     <div class="dash-card" style="border:2px solid var(--amber);background:var(--amber-pale);margin-bottom:14px">
       <div class="dash-title">📊 Vue globale — ${fmtMonth(curKey)}</div>
@@ -1673,7 +1682,7 @@ function renderDashboard(){
         <div class="dash-row"><span class="dash-lbl">Articles en stock</span><span class="dash-val">${totalQty}</span></div>
       </div>
     </div>
-    ${lignes.map(l=>{
+    ${displayLines.map(l=>{
       const r=l.rMois; const rp=l.rPrev;
       const nc=r.net>=0?'ok':''; const ncp=rp.net>=0?'ok':'';
       let loyerNote='';
